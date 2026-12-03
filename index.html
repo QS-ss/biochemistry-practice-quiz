@@ -1851,6 +1851,53 @@ kbd {
   font-size: 9px;
 }
 
+.notice-author {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 13px 14px;
+  border: 1px solid color-mix(in srgb, var(--teal) 22%, var(--line));
+  border-radius: 11px;
+  background: var(--paper-soft);
+}
+
+.notice-author strong,
+.notice-author p {
+  display: block;
+}
+
+.notice-author strong {
+  color: var(--ink);
+  font-family: "STSong", "Songti SC", Georgia, serif;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.notice-author p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.author-links {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.author-links a {
+  color: var(--teal);
+  font-size: 9px;
+  text-decoration: none;
+}
+
+.author-links a:hover {
+  text-decoration: underline;
+}
+
 .notice-button {
   width: 100%;
   min-height: 44px;
@@ -2179,6 +2226,16 @@ kbd {
 
   .note-actions {
     flex-wrap: wrap;
+  }
+
+  .notice-author {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .author-links {
+    align-items: flex-start;
   }
 
   .toast {
@@ -2555,6 +2612,22 @@ kbd {
       <p class="notice-warning">
         部分题目的答案仍待老师公布，页面中会显示“答案待公布”标记。
       </p>
+      <div class="notice-author">
+        <div>
+          <strong>制作不易，求关注</strong>
+          <p>GitHub 账号 QS-ss</p>
+        </div>
+        <div class="author-links">
+          <a
+            href="https://github.com/QS-ss"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            关注 GitHub
+          </a>
+          <a href="mailto:206987913@qq.com">206987913@qq.com</a>
+        </div>
+      </div>
       <button class="notice-button" id="noticeStartButton" type="button">
         开始练习
       </button>
