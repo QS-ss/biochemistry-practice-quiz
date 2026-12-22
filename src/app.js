@@ -5,7 +5,7 @@
   const QUESTIONS = DATA.questions;
   const PRACTICEABLE_COUNT = QUESTIONS.filter((question) => question.canPractice !== false).length;
   const QUESTION_BY_ID = new Map(QUESTIONS.map((question) => [question.globalId, question]));
-  const STORAGE_KEY = 'biochemistry-514-offline-qbank-20261222-v1';
+  const STORAGE_KEY = 'biochemistry-combined-offline-qbank-20261222-v1';
   const MAX_HISTORY = 1500;
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -201,12 +201,40 @@
     return streak;
   }
 
-  const chapters = [...new Set(QUESTIONS.map((question) => question.homework))]
-    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const SCOPE_LABELS = {
+    legacy721: '721 综合原库',
+    chapter514: '514 章节测验'
+  };
+  const chapterTags = [...new Set(QUESTIONS.flatMap((question) => question.chapters || []))]
+    .sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true }));
+
+  function displaySources(question) {
+    return (question.sourceLabels || []).join(' + ') || '未标注来源';
+  }
+
+  function matchesCollection(question, selector) {
+    if (selector === 'all') return true;
+    if (selector.startsWith('scope:')) {
+      return (question.sourceScopes || []).includes(selector.slice(6));
+    }
+    if (selector.startsWith('chapter:')) {
+      return (question.chapters || []).includes(selector.slice(8));
+    }
+    return false;
+  }
 
   function populateChapterSelects() {
-    const options = ['<option value="all">全部答案分组</option>', ...chapters.map((chapter) =>
-      `<option value="${escapeHtml(chapter)}">${escapeHtml(chapter)}</option>`)].join('');
+    const scopeOptions = Object.entries(SCOPE_LABELS)
+      .map(([scope, label]) => `<option value="scope:${escapeHtml(scope)}">${escapeHtml(label)}（去重后）</option>`)
+      .join('');
+    const chapterOptions = chapterTags
+      .map((chapter) => `<option value="chapter:${escapeHtml(chapter)}">章节 ${escapeHtml(chapter)}</option>`)
+      .join('');
+    const options = [
+      '<option value="all">综合去重题库</option>',
+      scopeOptions,
+      `<optgroup label="514 章节测验">${chapterOptions}</optgroup>`
+    ].join('');
     for (const selector of ['#practiceChapter', '#libraryChapter']) {
       const select = $(selector);
       if (select) select.innerHTML = options;
@@ -220,6 +248,7 @@
     $('#wrongNavCount').textContent = stats.wrongCount;
     $('#favoriteNavCount').textContent = stats.favoriteCount;
     $('#metricAnswered').textContent = stats.answeredCount;
+    $('#metricTotalText').textContent = `/ ${PRACTICEABLE_COUNT} 可练`;
     $('#metricAccuracy').textContent = stats.accuracy == null ? '--' : `${stats.accuracy}%`;
     $('#metricCorrect').textContent = stats.confirmedAnswers
       ? `${stats.latestCorrect} 题最近答对${stats.referenceAnswers ? ` · ${stats.referenceAnswers} 题参考` : ''}`
@@ -233,22 +262,34 @@
     $('#favoriteShortcutText').textContent = stats.favoriteCount ? `${stats.favoriteCount} 道题已收藏` : '在答题页标记重点';
     $('#heroFootnote').textContent = stats.answeredCount
       ? `累计作答 ${stats.totalAttempts} 次 · 已学习 ${stats.studyDays} 天 · ${PRACTICEABLE_COUNT} 道可练习题`
-      : `题库含 ${QUESTIONS.length} 道题 · ${PRACTICEABLE_COUNT} 道可练习 · ${DATA.officialAnswers} 道官方答案`;
+      : `综合去重 ${QUESTIONS.length} 道题 · ${PRACTICEABLE_COUNT} 道可练习 · ${DATA.officialAnswers} 道官方答案`;
+    const sourceStats = DATA.sourceStats;
+    $('#sourceSummary').textContent = `由 ${sourceStats.sourceEntries} 条来源记录合并为 ${sourceStats.canonicalTotal} 道去重题；${sourceStats.officialAnswers} 道官方答案，${sourceStats.referenceOnly} 道个人参考，${sourceStats.answerConflicts} 道答案冲突，${sourceStats.noAnswers} 道暂无答案。另 ${sourceStats.blankStems} 道空题干只保留浏览。`;
+    $('#practiceSourceNote').textContent = `当前 ${PRACTICEABLE_COUNT} 道可练；来源答案不一致的 ${DATA.answerConflicts} 道题会标为待核实，只记录作答，不自动判分或计入错题。`;
     updateStorageIndicator();
   }
 
   function renderHome() {
     updateChrome();
-    const chapterRows = chapters
-      .map((chapter) => {
-        const questions = QUESTIONS.filter((question) => question.homework === chapter && isPracticeable(question));
+    const collectionRows = [
+      { selector: 'scope:legacy721', label: '721 综合原库（去重后）' },
+      { selector: 'scope:chapter514', label: '514 章节测验（去重后）' },
+      ...chapterTags.map((chapter) => ({
+        selector: `chapter:${chapter}`,
+        label: `章节 ${chapter}`
+      }))
+    ]
+      .map(({ selector, label }) => {
+        const questions = QUESTIONS.filter(
+          (question) => matchesCollection(question, selector) && isPracticeable(question)
+        );
         const answered = questions.filter((question) => state.answered[question.globalId]).length;
-        const percent = Math.round(answered / questions.length * 100);
-        return { chapter, count: questions.length, answered, percent };
+        const percent = questions.length ? Math.round(answered / questions.length * 100) : 0;
+        return { chapter: label, count: questions.length, answered, percent };
       })
       .sort((a, b) => b.count - a.count)
       .slice(0, 6);
-    $('#homeChapterList').innerHTML = chapterRows.map((row) => `
+    $('#homeChapterList').innerHTML = collectionRows.map((row) => `
       <div class="chapter-row">
         <div class="chapter-info">
           <strong title="${escapeHtml(row.chapter)}">${escapeHtml(row.chapter)}</strong>
@@ -265,7 +306,7 @@
         const outcome = outcomeMeta(item.correct);
         return `<button class="recent-item" type="button" data-start-single="${item.gid}" style="width:100%;border-left:0;border-right:0;border-bottom:0;background:transparent;text-align:left;color:inherit">
           <span class="recent-status ${outcome.className}">${icon(outcome.icon)}</span>
-          <span class="recent-main"><strong>${escapeHtml(question.stem)}</strong><span>${escapeHtml(question.homework)} · ${typeLabel(question.type)}</span></span>
+          <span class="recent-main"><strong>${escapeHtml(question.stem)}</strong><span>${escapeHtml(displaySources(question))} · ${typeLabel(question.type)}</span></span>
           <span class="recent-time">${formatTime(item.at)}</span>
         </button>`;
       }).join('')
@@ -287,7 +328,7 @@
     const query = filters.search.trim().toLocaleLowerCase('zh-CN');
     return QUESTIONS.filter((question) => {
       if (query && !question.searchText.includes(query)) return false;
-      if (filters.chapter !== 'all' && question.homework !== filters.chapter) return false;
+      if (filters.chapter !== 'all' && !matchesCollection(question, filters.chapter)) return false;
       if (filters.type !== 'all' && question.type !== filters.type) return false;
       const answer = state.answered[question.globalId];
       if (filters.status === 'unanswered' && answer) return false;
@@ -477,13 +518,15 @@
         <div class="feedback-head ${outcome.className}">
           <span class="feedback-icon">${icon(outcome.icon)}</span>
           <div class="feedback-title">
-            <strong>${correct === true ? '回答正确' : correct === false ? '这次没有答对' : '作答已记录，官方答案尚未公布'}</strong>
-            <span>${correct === true ? '判断准确，继续保持。' : correct === false ? '查看正确答案与解析，再练一次会更牢。' : '下方保留原整理稿中的个人作答，仅供核对参考。'}</span>
+            <strong>${correct === true ? '回答正确' : correct === false ? '这次没有答对' : question.answerConflict ? '作答已记录，来源答案存在冲突' : '作答已记录，官方答案尚未公布'}</strong>
+            <span>${correct === true ? '判断准确，继续保持。' : correct === false ? '查看正确答案与解析，再练一次会更牢。' : question.answerConflict ? '两套来源的语义答案不同，请结合教材或教师答案核实。' : '下方保留原整理稿中的个人作答，仅供核对参考。'}</span>
           </div>
         </div>
         <div class="feedback-body">
           <p class="answer-line">${answerConfirmed
             ? `正确答案：<strong>${escapeHtml(`${question.answer} · ${answerText}`)}</strong>`
+            : question.answerConflict
+              ? `来源参考答案（存在冲突）：<strong>${escapeHtml(`${question.answer} · ${answerText}`)}</strong>`
             : referenceAvailable
               ? `参考作答（官方未公布）：<strong>${escapeHtml(`${question.answer} · ${answerText}`)}</strong>`
               : '暂无可用答案：原整理稿未提供个人作答或官方答案。'}</p>
@@ -492,6 +535,8 @@
             <span class="explanation-label">${icon('info')}答案解析</span>
             <p>${escapeHtml(question.explanation.trim() || (answerConfirmed
               ? '原始题库未提供本题解析。答案来自原整理稿的官方答案标记，仍建议结合教材或课堂笔记复核。'
+              : question.answerConflict
+                ? '两套来源给出的语义答案不一致，系统不会擅自判定哪套答案正确。本题只记录作答，不进入错题或正确率。'
               : referenceAvailable
                 ? '原整理稿未提供本题解析，且官方尚未公布答案。本题不会计入错题或正确率，请以教材和教师讲授为准。'
                 : '原整理稿未提供本题解析，也没有可用答案。本次选择只会作为学习记录，不计入错题或正确率。'))}</p>
@@ -513,7 +558,7 @@
           ${state.favorites.includes(question.globalId) ? '<span class="tag favorite">已收藏</span>' : ''}
         </div>
         <h2 class="question-title">${escapeHtml(question.stem)}</h2>
-        <p class="question-source-line">答案分组：${escapeHtml(question.homework)}${question.source ? ` · 原题来源：${escapeHtml(question.source)}` : ''}</p>
+        <p class="question-source-line">题目来源：${escapeHtml(displaySources(question))}${question.sourceRefs?.length ? ` · 来源编号：${escapeHtml(question.sourceRefs.map((ref) => `${ref.label} #${ref.id}`).join("、"))}` : ''}${question.chapters?.length ? ` · 章节：${escapeHtml(question.chapters.join("、"))}` : ''}</p>
         ${question.needsReview ? `<div class="review-notice">${icon('flag')}<div><strong>此题已标记待人工复核</strong>${escapeHtml(question.reviewNote || '原始数据存在格式或内容疑点。')}</div></div>` : ''}
         <div class="option-list" role="group" aria-label="请选择答案">${options}</div>
         ${feedback}
@@ -608,7 +653,9 @@
       ? `回答正确。答案是 ${question.answer}，${question.answerText}`
       : correct === false
         ? `回答错误。正确答案是 ${question.answer}，${question.answerText}`
-        : '作答已记录。官方答案尚未公布，不计入正确率或错题。';
+        : question.answerConflict
+          ? '作答已记录。两套来源的语义答案存在冲突，不计入正确率或错题。'
+          : '作答已记录。官方答案尚未公布，不计入正确率或错题。';
   }
 
   function nextQuestion() {
@@ -682,7 +729,7 @@
           <span class="list-index">#${question.globalId}</span>
         </div>
         <h3>${escapeHtml(question.stem)}</h3>
-        <div class="list-source">${escapeHtml(question.homework)}</div>
+        <div class="list-source">${escapeHtml(displaySources(question))}${question.chapters?.length ? ` · 章节 ${escapeHtml(question.chapters.join("、"))}` : ''}</div>
         <div class="list-card-footer">
           ${statusMarkup(question.globalId)}
           <div class="card-actions">
@@ -801,7 +848,7 @@
     $('#libraryCount').textContent = matches.length;
     $('#libraryList').innerHTML = renderQuestionCards(visible, {
       emptyTitle: '没有找到匹配题目',
-      emptyText: '尝试缩短关键词，或把答案分组和显示状态改回“全部”。',
+      emptyText: '尝试缩短关键词，或把来源、章节和显示状态改回“全部”。',
       emptyIcon: 'search'
     });
     const more = $('#libraryLoadMore');

@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0f766e">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Cpath d='M20 20h24v8H36v8h8v8h-8v8h-8v-8h-8v-8h8v-8h-8z' fill='white'/%3E%3C/svg%3E">
-  <title>医学生物化学与分子生物学 · 514题离线题库</title>
+  <title>医学生物化学与分子生物学 · 综合题库</title>
   <style>
 /*__STYLES__*/
   </style>
@@ -42,7 +42,7 @@
       </span>
       <span class="brand-copy">
         <strong>医学生物化学</strong>
-        <small>514 题离线学习题库</small>
+        <small>双题源综合去重 · 离线学习</small>
       </span>
     </button>
     <div class="topbar-right">
@@ -101,7 +101,7 @@
           <div class="hero-copy">
             <span class="eyebrow"><span></span> 医学生物化学与分子生物学 · 课程复习题库</span>
             <h1 id="homeTitle">把知识点，<br><span>练成确定性。</span></h1>
-            <p>514 道单选、多选、判断与论述题，按你的节奏复习。所有进度只保存在本机，断网也能继续。</p>
+            <p>将 721 综合题与 514 章节测验去重合并，按来源、章节和题型复习。所有进度只保存在本机，断网也能继续。</p>
             <div class="hero-actions">
               <button class="button primary" type="button" id="startDailyButton">
                 <svg class="icon"><use href="#i-play"></use></svg>开始每日练习
@@ -113,7 +113,7 @@
             <div class="hero-footnote" id="heroFootnote"></div>
             <div class="answer-source-note">
               <strong>答案来源透明</strong>
-              <span>206 道有官方答案；286 道仅有个人参考作答；22 道暂无可用答案。另 11 道原始题干为空，只保留在题库浏览中。</span>
+              <span id="sourceSummary">正在整理题目来源与答案状态…</span>
             </div>
           </div>
           <div class="hero-visual" aria-hidden="true">
@@ -134,7 +134,7 @@
         <div class="metric-grid">
           <article class="metric-card">
             <span class="metric-icon teal"><svg class="icon"><use href="#i-practice"></use></svg></span>
-            <div><span>已作答</span><strong id="metricAnswered">0</strong><small>/ 503 可练</small></div>
+            <div><span>已作答</span><strong id="metricAnswered">0</strong><small id="metricTotalText">/ -- 可练</small></div>
           </article>
           <article class="metric-card">
             <span class="metric-icon green"><svg class="icon"><use href="#i-check"></use></svg></span>
@@ -153,7 +153,7 @@
         <div class="dashboard-grid">
           <section class="panel chapter-panel">
             <div class="panel-heading">
-              <div><span class="section-kicker">学习进度</span><h2>按答案分组复习</h2></div>
+              <div><span class="section-kicker">学习进度</span><h2>按来源与章节复习</h2></div>
               <button class="text-button" type="button" data-nav="library">查看全部 <svg class="icon"><use href="#i-arrow"></use></svg></button>
             </div>
             <div class="chapter-list" id="homeChapterList"></div>
@@ -198,7 +198,7 @@
           <div>
             <span class="section-kicker">专注练习</span>
             <h1 id="practiceTitle">开始一轮练习</h1>
-            <p>选择答案分组、题型和学习状态，再决定顺序或随机作答。</p>
+            <p>选择题目来源、章节、题型和学习状态，再决定顺序或随机作答。</p>
           </div>
           <span class="page-marker"><svg class="icon"><use href="#i-practice"></use></svg></span>
         </div>
@@ -224,7 +224,7 @@
                 <div class="input-wrap"><svg class="icon"><use href="#i-search"></use></svg><input id="practiceSearch" type="search" placeholder="搜索题干、选项、答案来源或编号"></div>
               </label>
               <label class="field">
-                <span>答案分组</span>
+                <span>来源 / 章节</span>
                 <select id="practiceChapter"></select>
               </label>
               <label class="field">
@@ -268,7 +268,7 @@
 
             <div class="practice-note">
             <svg class="icon"><use href="#i-info"></use></svg>
-              <p>多选题需要选出完整组合；只有 206 道官方答案题会自动判分。其余 286 道个人参考作答与 22 道暂无答案题会如实提醒，但不自动判对错。按键盘 <kbd>A</kbd>–<kbd>F</kbd> 或 <kbd>1</kbd>–<kbd>6</kbd> 可快速选择。</p>
+              <p id="practiceSourceNote">重复题已合并；来源答案不同的题会标为待核实，不会自动判分。</p>
           </div>
         </div>
 
@@ -337,7 +337,7 @@
             <span>搜索题库</span>
             <div class="input-wrap"><svg class="icon"><use href="#i-search"></use></svg><input id="librarySearch" type="search" placeholder="例如：酶、ATP、原癌基因"></div>
           </label>
-          <label class="field"><span>答案分组</span><select id="libraryChapter"></select></label>
+          <label class="field"><span>来源 / 章节</span><select id="libraryChapter"></select></label>
           <label class="field"><span>题型</span>
             <select id="libraryType"><option value="all">全部题型</option><option value="single">单选题</option><option value="multiple">多选题</option><option value="truth">判断题</option><option value="essay">论述题</option></select>
           </label>

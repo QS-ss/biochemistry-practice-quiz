@@ -16,9 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rebuild single-file question bank
+      - name: Merge sources and rebuild single-file question bank
         run: node scripts/build.mjs
-      - name: Audit all 514 questions
+      - name: Audit merged question bank
         run: node tests/audit-data.mjs
       - name: Verify generated files
         run: node tests/check-built.mjs

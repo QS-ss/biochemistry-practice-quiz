@@ -29,7 +29,10 @@ function normalizeQuestion(row, index) {
   if (!type) throw new Error(`第 ${globalId} 题题型无法识别：${row.type}`);
   const originalStem = String(row.question ?? "").trim();
   const hasStem = Boolean(originalStem);
-  const stem = originalStem || `原题库第 ${globalId} 题未提供题干`;
+  const sourceReferenceText = (row.sourceRefs || [])
+    .map((ref) => `${ref.label} #${ref.id}`)
+    .join("、");
+  const stem = originalStem || `原题缺少题干（来源：${sourceReferenceText || `综合题库 #${globalId}`}）`;
   const optionsObject = row.options && typeof row.options === "object" ? row.options : {};
 
   let options;
@@ -67,14 +70,20 @@ function normalizeQuestion(row, index) {
   }
 
   const answerSource = String(row.answerSource ?? "尚未核实");
-  const answerConfirmed = answerSource === "官方答案" && Boolean(answer);
+  const answerConfirmed = !row.answerConflict && answerSource === "官方答案" && Boolean(answer);
   const referenceAvailable = Boolean(answer);
   const sourceMatch = stem.match(/^[（(]([^）)]{2,40})[）)]/);
   const sourceLabel = sourceMatch?.[1] ?? "";
   const needsReview = !answerConfirmed || !hasStem;
   const reviewReasons = [];
   if (!hasStem) reviewReasons.push("原题库只保留了题型与编号，题干内容为空；页面不会虚构题干，也不能进入自动练习。");
-  if (!answerConfirmed && referenceAvailable) {
+  if (row.answerConflict) {
+    const variants = Array.isArray(row.answerVariants) ? row.answerVariants : [];
+    const details = variants
+      .map((variant) => `${variant.sourceLabels?.join("、") || "来源"}: ${variant.answerText || variant.answer}`)
+      .join("；");
+    reviewReasons.push(`两套来源的语义答案不一致，综合题库不会自动择一判分，请结合教材或教师答案核实。${details ? `来源答案：${details}` : ""}`);
+  } else if (!answerConfirmed && referenceAvailable) {
     reviewReasons.push("官方答案未单独列出；系统只保留原整理稿中的个人参考作答，不会把它当作官方答案或据此自动判错。");
   }
   if (!answerConfirmed && !referenceAvailable) {
@@ -101,15 +110,29 @@ function normalizeQuestion(row, index) {
     answerSource,
     answerConfirmed,
     referenceAvailable,
+    answerConflict: Boolean(row.answerConflict),
+    answerVariants: Array.isArray(row.answerVariants) ? row.answerVariants : [],
+    sourceScopes: Array.isArray(row.sourceScopes) ? row.sourceScopes : [],
+    sourceLabels: Array.isArray(row.sourceLabels) ? row.sourceLabels : [],
+    sourceRefs: Array.isArray(row.sourceRefs) ? row.sourceRefs : [],
+    chapters: Array.isArray(row.chapters) ? row.chapters : [],
     explanation: String(row.explanation ?? "").trim(),
     needsReview,
     reviewNote,
     homework: answerConfirmed
       ? "官方答案题"
-      : referenceAvailable
-        ? "个人参考作答"
-        : "暂无可判答案",
-    sourceKind: answerConfirmed ? "官方答案" : referenceAvailable ? "个人参考作答" : "暂无答案",
+      : row.answerConflict
+        ? "答案冲突待核实"
+        : referenceAvailable
+          ? "个人参考作答"
+          : "暂无可判答案",
+    sourceKind: answerConfirmed
+      ? "官方答案"
+      : row.answerConflict
+        ? "答案冲突"
+        : referenceAvailable
+          ? "个人参考作答"
+          : "暂无答案",
     score: Number(row.score) || 2
   };
   question.searchText = [
@@ -120,6 +143,9 @@ function normalizeQuestion(row, index) {
     question.answerSource,
     question.answerText,
     question.explanation,
+    question.sourceLabels.join(" "),
+    question.chapters.join(" "),
+    question.answerVariants.map((variant) => `${variant.answer} ${variant.answerText}`).join(" "),
     ...question.options.map((option) => option.text)
   ]
     .join(" ")
@@ -143,16 +169,19 @@ const typeCounts = questions.reduce(
 const unverifiedAnswers = questions.filter((question) => !question.answerConfirmed).length;
 const noAnswerQuestions = questions.filter((question) => !question.referenceAvailable).length;
 const referenceAnswers = questions.filter(
-  (question) => !question.answerConfirmed && question.referenceAvailable
+  (question) => !question.answerConfirmed && question.referenceAvailable && !question.answerConflict
 ).length;
+const answerConflicts = questions.filter((question) => question.answerConflict).length;
 const payload = {
-  title: "医学生物化学与分子生物学题库",
-  subtitle: `${questions.length} 题离线学习版`,
+  title: "医学生物化学与分子生物学综合题库",
+  subtitle: `${questions.length} 题综合去重离线版`,
   total: questions.length,
-  sourceCount: questions.length,
+  sourceCount: source.sourceCount,
+  sourceStats: source.stats,
   officialAnswers: questions.length - unverifiedAnswers,
   unverifiedAnswers,
   referenceAnswers,
+  answerConflicts,
   noAnswerQuestions,
   needsReview: unverifiedAnswers,
   missingExplanation: questions.filter((question) => !question.explanation).length,
@@ -186,5 +215,5 @@ await Promise.all(outputPaths.map((outputPath) => writeFile(outputPath, html, "u
 
 console.log(`Built ${outputPaths[0]}`);
 console.log(
-  `Questions: ${payload.total}; single: ${typeCounts.single}; multiple: ${typeCounts.multiple}; truth: ${typeCounts.truth}; essay: ${typeCounts.essay}; unverified answers: ${unverifiedAnswers}; no answer: ${noAnswerQuestions}; bytes: ${Buffer.byteLength(html, "utf8")}`
+  `Questions: ${payload.total}; single: ${typeCounts.single}; multiple: ${typeCounts.multiple}; truth: ${typeCounts.truth}; essay: ${typeCounts.essay}; official: ${payload.officialAnswers}; conflicts: ${answerConflicts}; no answer: ${noAnswerQuestions}; bytes: ${Buffer.byteLength(html, "utf8")}`
 );
