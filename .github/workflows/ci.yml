@@ -18,7 +18,7 @@ jobs:
           node-version: 22
       - name: Rebuild single-file question bank
         run: node scripts/build.mjs
-      - name: Audit all 721 questions
+      - name: Audit all 514 questions
         run: node tests/audit-data.mjs
       - name: Verify generated files
         run: node tests/check-built.mjs

@@ -16,12 +16,21 @@ if (!dataLine) throw new Error("构建文件缺少内嵌 QUIZ_DATA");
 const data = JSON.parse(dataLine[1]);
 const checks = [
   ["index、docs 与命名单文件完全一致", docsHtml === rootHtml && indexHtml === docsHtml],
-  ["内嵌题库总数为 721", data.total === 721],
-  ["内嵌单选 594 / 多选 124 / 判断 3", data.typeCounts.single === 594 && data.typeCounts.multiple === 124 && data.typeCounts.truth === 3],
-  ["94 道未公布答案题已标记为参考题", data.unverifiedAnswers === 94 && data.questions.filter((question) => question.answerConfirmed === false && question.needsReview).length === 94],
+  ["内嵌题库总数为 514", data.total === 514],
+  [
+    "内嵌单选 372 / 多选 73 / 判断 68 / 论述 1",
+    data.typeCounts.single === 372 &&
+      data.typeCounts.multiple === 73 &&
+      data.typeCounts.truth === 68 &&
+      data.typeCounts.essay === 1
+  ],
+  ["官方答案 206 道", data.officialAnswers === 206 && data.questions.filter((question) => question.answerConfirmed).length === 206],
+  ["个人参考作答 286 道", data.referenceAnswers === 286],
+  ["无答案题 22 道", data.noAnswerQuestions === 22 && data.questions.filter((question) => !question.referenceAvailable).length === 22],
+  ["11 道空白题干不进入自动练习", data.questions.filter((question) => !question.canPractice).length === 11],
   ["没有外部脚本或样式引用", !/<script[^>]+src=|<link[^>]+rel=["']stylesheet/i.test(docsHtml)],
-  ["数据中没有 taskId", !docsHtml.includes('"taskId"')],
-  ["包含离线存储逻辑", docsHtml.includes("biochemistry-721-offline-qbank-20261222-v1")]
+  ["内嵌数据不保留 questionId、myAnswer", !docsHtml.includes('"questionId"') && !docsHtml.includes('"myAnswer"')],
+  ["包含 514 题本机存储命名空间", docsHtml.includes("biochemistry-514-offline-qbank-20261222-v1")]
 ];
 
 for (const [name, ok] of checks) {

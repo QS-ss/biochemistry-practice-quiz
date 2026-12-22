@@ -1,8 +1,8 @@
 {
   "name": "biochemistry-question-bank",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "医学生物化学与分子生物学 721 题离线学习题库",
+  "description": "医学生物化学与分子生物学 514 题离线学习题库",
   "scripts": {
     "build": "node scripts/build.mjs",
     "audit": "node tests/audit-data.mjs",

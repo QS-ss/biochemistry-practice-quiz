@@ -3,8 +3,9 @@
 
   const DATA = QUIZ_DATA;
   const QUESTIONS = DATA.questions;
+  const PRACTICEABLE_COUNT = QUESTIONS.filter((question) => question.canPractice !== false).length;
   const QUESTION_BY_ID = new Map(QUESTIONS.map((question) => [question.globalId, question]));
-  const STORAGE_KEY = 'biochemistry-721-offline-qbank-20261222-v1';
+  const STORAGE_KEY = 'biochemistry-514-offline-qbank-20261222-v1';
   const MAX_HISTORY = 1500;
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -148,7 +149,12 @@
   function typeLabel(type) {
     if (type === 'multiple') return '多选题';
     if (type === 'truth') return '判断题';
+    if (type === 'essay') return '论述题';
     return '单选题';
+  }
+
+  function isPracticeable(question) {
+    return question.canPractice !== false;
   }
 
   function outcomeMeta(correct) {
@@ -220,14 +226,14 @@
       : '作答后显示';
     $('#metricWrong').textContent = stats.wrongCount;
     $('#metricStreak').textContent = currentStreak();
-    $('#homeProgressPercent').textContent = `${Math.round(stats.answeredCount / QUESTIONS.length * 100)}%`;
-    $('#homeProgressOrb').style.setProperty('--progress', `${stats.answeredCount / QUESTIONS.length * 360}deg`);
-    $('#unansweredShortcutText').textContent = `${QUESTIONS.length - stats.answeredCount} 道题尚未作答`;
+    $('#homeProgressPercent').textContent = `${Math.round(stats.answeredCount / PRACTICEABLE_COUNT * 100)}%`;
+    $('#homeProgressOrb').style.setProperty('--progress', `${stats.answeredCount / PRACTICEABLE_COUNT * 360}deg`);
+    $('#unansweredShortcutText').textContent = `${PRACTICEABLE_COUNT - stats.answeredCount} 道可练习题尚未作答`;
     $('#wrongShortcutText').textContent = stats.wrongCount ? `${stats.wrongCount} 道题等待巩固` : '答错后会自动收录';
     $('#favoriteShortcutText').textContent = stats.favoriteCount ? `${stats.favoriteCount} 道题已收藏` : '在答题页标记重点';
     $('#heroFootnote').textContent = stats.answeredCount
-      ? `累计作答 ${stats.totalAttempts} 次 · 已学习 ${stats.studyDays} 天 · 共 ${QUESTIONS.length} 道题`
-      : `题库含 ${QUESTIONS.length} 道题 · ${DATA.officialAnswers} 道官方答案 · ${DATA.unverifiedAnswers} 道参考答案待公布`;
+      ? `累计作答 ${stats.totalAttempts} 次 · 已学习 ${stats.studyDays} 天 · ${PRACTICEABLE_COUNT} 道可练习题`
+      : `题库含 ${QUESTIONS.length} 道题 · ${PRACTICEABLE_COUNT} 道可练习 · ${DATA.officialAnswers} 道官方答案`;
     updateStorageIndicator();
   }
 
@@ -235,7 +241,7 @@
     updateChrome();
     const chapterRows = chapters
       .map((chapter) => {
-        const questions = QUESTIONS.filter((question) => question.homework === chapter);
+        const questions = QUESTIONS.filter((question) => question.homework === chapter && isPracticeable(question));
         const answered = questions.filter((question) => state.answered[question.globalId]).length;
         const percent = Math.round(answered / questions.length * 100);
         return { chapter, count: questions.length, answered, percent };
@@ -294,7 +300,7 @@
   }
 
   function practiceMatches() {
-    return filterQuestions(practiceFilters);
+    return filterQuestions(practiceFilters).filter(isPracticeable);
   }
 
   function updatePracticeMatchCount() {
@@ -323,7 +329,7 @@
   }
 
   function startSession(questions, label, limit = 'all') {
-    const unique = [...new Map(questions.map((question) => [question.globalId, question])).values()];
+    const unique = [...new Map(questions.filter(isPracticeable).map((question) => [question.globalId, question])).values()];
     if (!unique.length) {
       toast('当前条件下没有可练习的题目。');
       return;
@@ -344,12 +350,13 @@
   }
 
   function startDailyPractice() {
-    const unanswered = shuffle(QUESTIONS.filter((question) => !state.answered[question.globalId]));
+    const practiceable = QUESTIONS.filter(isPracticeable);
+    const unanswered = shuffle(practiceable.filter((question) => !state.answered[question.globalId]));
     const reviewPriority = shuffle([
-      ...QUESTIONS.filter((question) => state.wrong.includes(question.globalId)),
-      ...QUESTIONS.filter((question) => question.needsReview)
+      ...practiceable.filter((question) => state.wrong.includes(question.globalId)),
+      ...practiceable.filter((question) => question.needsReview)
     ]);
-    const all = shuffle(QUESTIONS);
+    const all = shuffle(practiceable);
     const daily = [...unanswered.slice(0, 16), ...reviewPriority.slice(0, 4), ...all]
       .filter((question, index, items) => items.findIndex((item) => item.globalId === question.globalId) === index)
       .slice(0, 20);
@@ -364,9 +371,10 @@
     }
     const lastId = state.lastPracticeId;
     if (lastId && QUESTION_BY_ID.has(lastId)) {
-      const index = QUESTIONS.findIndex((question) => question.globalId === lastId);
+      const practiceable = QUESTIONS.filter(isPracticeable);
+      const index = Math.max(0, practiceable.findIndex((question) => question.globalId === lastId));
       session = {
-        questions: QUESTIONS,
+        questions: practiceable,
         index: Math.max(0, index),
         label: '继续上次',
         responses: new Map(),
@@ -383,7 +391,7 @@
   function startQuick(mode) {
     if (mode === 'random') {
       setView('practice');
-      startSession(shuffle(QUESTIONS), '随机练习', 20);
+      startSession(shuffle(QUESTIONS.filter(isPracticeable)), '随机练习', 20);
       return;
     }
     if (mode === 'wrong') {
@@ -397,7 +405,7 @@
       return;
     }
     if (mode === 'unanswered') {
-      const questions = QUESTIONS.filter((question) => !state.answered[question.globalId]);
+      const questions = QUESTIONS.filter((question) => isPracticeable(question) && !state.answered[question.globalId]);
       setView('practice');
       startSession(questions, '未做题练习');
     }
@@ -433,6 +441,7 @@
     const selected = response.selected;
     const submitted = response.submitted;
     const answerConfirmed = question.answerConfirmed !== false;
+    const referenceAvailable = question.referenceAvailable !== false;
     const correct = submitted ? (answerConfirmed ? sameAnswer(selected, question.answer) : null) : false;
     const outcome = outcomeMeta(correct);
     const progress = ((session.index + 1) / session.questions.length) * 100;
@@ -473,11 +482,19 @@
           </div>
         </div>
         <div class="feedback-body">
-          <p class="answer-line">${answerConfirmed ? '正确答案' : '参考作答（官方未公布）'}：<strong>${escapeHtml(`${question.answer} · ${answerText}`)}</strong></p>
+          <p class="answer-line">${answerConfirmed
+            ? `正确答案：<strong>${escapeHtml(`${question.answer} · ${answerText}`)}</strong>`
+            : referenceAvailable
+              ? `参考作答（官方未公布）：<strong>${escapeHtml(`${question.answer} · ${answerText}`)}</strong>`
+              : '暂无可用答案：原整理稿未提供个人作答或官方答案。'}</p>
           ${selectedText ? `<p class="answer-line" style="margin-bottom:0">你的选择：${escapeHtml(`${selected.sort().join('')} · ${selectedText}`)}</p>` : ''}
           <div class="explanation ${question.explanation.trim() ? '' : 'empty'}">
             <span class="explanation-label">${icon('info')}答案解析</span>
-            <p>${escapeHtml(question.explanation.trim() || (answerConfirmed ? '原始题库未提供本题解析。答案来自原整理稿的官方答案标记，仍建议结合教材或课堂笔记复核。' : '原整理稿未提供本题解析，且官方尚未公布答案。本题不会计入错题或正确率，请以教材和教师讲授为准。'))}</p>
+            <p>${escapeHtml(question.explanation.trim() || (answerConfirmed
+              ? '原始题库未提供本题解析。答案来自原整理稿的官方答案标记，仍建议结合教材或课堂笔记复核。'
+              : referenceAvailable
+                ? '原整理稿未提供本题解析，且官方尚未公布答案。本题不会计入错题或正确率，请以教材和教师讲授为准。'
+                : '原整理稿未提供本题解析，也没有可用答案。本次选择只会作为学习记录，不计入错题或正确率。'))}</p>
           </div>
         </div>
       </div>` : '';
@@ -731,7 +748,7 @@
     const stats = computedStats();
     $('#recordMetrics').innerHTML = `
       <div class="record-card"><span>累计作答次数</span><strong>${stats.totalAttempts}</strong><small>每次提交均计入</small></div>
-      <div class="record-card"><span>去重已答题</span><strong>${stats.answeredCount}</strong><small>覆盖 ${Math.round(stats.answeredCount / QUESTIONS.length * 100)}% 题库</small></div>
+      <div class="record-card"><span>去重已答题</span><strong>${stats.answeredCount}</strong><small>覆盖 ${Math.round(stats.answeredCount / PRACTICEABLE_COUNT * 100)}% 可练习题</small></div>
       <div class="record-card"><span>最近正确率</span><strong>${stats.accuracy == null ? '--' : `${stats.accuracy}%`}</strong><small>按每题最近一次作答</small></div>
       <div class="record-card"><span>学习天数</span><strong>${stats.studyDays}</strong><small>当前连续 ${currentStreak()} 天</small></div>`;
 
@@ -913,7 +930,7 @@
       renderLibrary();
     });
     $('#randomFromLibrary').addEventListener('click', () => {
-      const questions = libraryMatches();
+      const questions = libraryMatches().filter(isPracticeable);
       if (!questions.length) {
         toast('没有符合当前筛选条件的题目。');
         return;
