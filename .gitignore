@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
