@@ -11,10 +11,16 @@ const [docsHtml, rootHtml, indexHtml] = await Promise.all([
   readFile(rootPath, "utf8"),
   readFile(indexHtmlPath, "utf8")
 ]);
-const dataLine = docsHtml.match(/const QUIZ_DATA = (.+);\r?\n\(\(\) => \{/);
+const dataLine = docsHtml.match(/const QUIZ_DATA = (.+);\r?\n/);
 if (!dataLine) throw new Error("构建文件缺少内嵌 QUIZ_DATA");
 const data = JSON.parse(dataLine[1]);
+for (const asset of ["manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png"]) {
+  const [main, docs] = await Promise.all([readFile(path.join(root, asset)), readFile(path.join(root, "docs", asset))]);
+  if (!main.length || !main.equals(docs)) throw new Error(`离线文件缺失或不一致：${asset}`);
+}
 const checks = [
+  ["V2 入口、学习记录和离线注册", docsHtml.includes("生化研习室") && docsHtml.includes("biochemistry-combined-offline-qbank-v2") && docsHtml.includes(".register('./sw.js'")],
+  ["单文件内嵌题库插图与图标", docsHtml.includes("data:image/webp;base64,") && docsHtml.includes("data:image/svg+xml;base64,")],
   ["index、docs 与命名单文件完全一致", docsHtml === rootHtml && indexHtml === docsHtml],
   ["内嵌去重题库总数为 1093", data.total === 1093 && data.sourceCount === 1235],
   [

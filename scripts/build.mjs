@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -190,30 +191,38 @@ const payload = {
   questions
 };
 
-const [template, styles, script] = await Promise.all([
-  readFile(path.join(root, "src", "app.template.html"), "utf8"),
-  readFile(path.join(root, "src", "app.css"), "utf8"),
-  readFile(path.join(root, "src", "app.js"), "utf8")
+const readSource = (name) => readFile(path.join(root, "src", name), "utf8");
+async function image(name, type) {
+  const bytes = await readFile(path.join(root, "src", name));
+  return `data:image/${type};base64,${bytes.toString("base64")}`;
+}
+const [template, styles, illustration, icon, touchIcon, worker] = await Promise.all([
+  readSource("app.template.html"), readSource("app.css"), image("helix.webp", "webp"),
+  image("icon.svg", "svg+xml"), image("icon-180.png", "png"), readSource("sw.template.js")
 ]);
-
 for (const marker of ["/*__STYLES__*/", "/*__SCRIPT__*/"]) {
   if (!template.includes(marker)) throw new Error(`模板缺少占位符 ${marker}`);
 }
-
 const dataLiteral = JSON.stringify(payload).replace(/</g, "\\u003c");
-const scriptWithData = `const QUIZ_DATA = ${dataLiteral};\n${script}`;
+const scripts = await Promise.all(["icons.js", "notes.js", "model.js", "app.js"].map(readSource));
+const js = [`const QUIZ_DATA = ${dataLiteral};`, ...scripts].join("\n").replace(/<\/script/gi, "<\\/script");
 const html = template
-  .replace("/*__STYLES__*/", () => styles)
-  .replace("/*__SCRIPT__*/", () => scriptWithData);
+  .replaceAll("./icon.svg", icon)
+  .replace("./icon-180.png", touchIcon)
+  .replace("/*__STYLES__*/", () => styles.replace("./helix.webp", illustration))
+  .replace("/*__SCRIPT__*/", () => `\n"use strict";\n${js}\n`);
 
-const outputPaths = [
-  path.join(root, "index.html"),
-  path.join(root, "docs", "index.html"),
-  path.join(root, "医学生物化学题库-优化版.html")
-];
-await Promise.all(outputPaths.map((outputPath) => writeFile(outputPath, html, "utf8")));
-
-console.log(`Built ${outputPaths[0]}`);
-console.log(
-  `Questions: ${payload.total}; single: ${typeCounts.single}; multiple: ${typeCounts.multiple}; truth: ${typeCounts.truth}; essay: ${typeCounts.essay}; official: ${payload.officialAnswers}; conflicts: ${answerConflicts}; no answer: ${noAnswerQuestions}; bytes: ${Buffer.byteLength(html, "utf8")}`
-);
+// Both Pages source directories may be used. Keep the HTML independently usable via file://.
+const files = new Map([["index.html", html]]);
+for (const name of ["manifest.webmanifest", "icon-192.png", "icon-512.png"]) {
+  files.set(name, await readFile(path.join(root, "src", name)));
+}
+const hash = createHash("sha256").update(worker);
+for (const [name, contents] of files) hash.update(name).update(contents);
+files.set("sw.js", worker.replace("__REV__", hash.digest("hex").slice(0, 16))
+  .replace("__ASSETS__", JSON.stringify([...files.keys()])));
+for (const dir of [root, path.join(root, "docs")]) {
+  await Promise.all([...files].map(([name, contents]) => writeFile(path.join(dir, name), contents)));
+}
+await writeFile(path.join(root, "医学生物化学题库-优化版.html"), html);
+console.log(`Built 生化研习室 V2: ${payload.total} questions, ${Buffer.byteLength(html)} bytes.`);

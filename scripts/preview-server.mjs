@@ -6,20 +6,24 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.PORT || 4173);
-const entry = path.join(root, "docs", "index.html");
+const contentTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".png": "image/png"
+};
 
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url, `http://${request.headers.host}`);
-    const requested = url.pathname === "/" || url.pathname === "/docs/"
-      ? entry
-      : path.resolve(root, `.${decodeURIComponent(url.pathname)}`);
-    if (!requested.startsWith(root)) {
-      response.writeHead(403).end("Forbidden");
+    const pathname = decodeURIComponent(url.pathname);
+    const file = pathname.endsWith("/") ? pathname + "index.html" : pathname;
+    if (!/^\/(?:docs\/)?(?:index\.html|sw\.js|manifest\.webmanifest|icon-(?:192|512)\.png|医学生物化学题库-优化版\.html)$/.test(file)) {
+      response.writeHead(404).end("Not found");
       return;
     }
-    const content = await readFile(requested);
-    const contentType = requested.endsWith(".html") ? "text/html; charset=utf-8" : "application/octet-stream";
+    const content = await readFile(path.join(root, file));
+    const contentType = contentTypes[path.extname(file)];
     response.writeHead(200, {
       "Content-Type": contentType,
       "Cache-Control": "no-store"
